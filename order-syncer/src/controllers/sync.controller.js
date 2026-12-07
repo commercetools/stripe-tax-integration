@@ -22,6 +22,13 @@ async function syncToTaxProvider(orderId, cart) {
     }
   );
 
+  if (!createTaxTxnResponse) {
+    logger.info(
+      `Order ${orderId} has no Stripe tax calculation reference, so it was not taxed by this connector. Nothing to sync.`
+    );
+    return;
+  }
+
   const taxTxnId = createTaxTxnResponse.id;
   logger.info(
     `Tax transaction ID from Stripe of order ${orderId} : ${taxTxnId}`
@@ -43,17 +50,31 @@ export const syncHandler = async (request, response) => {
       );
     }
 
-    const messageBody = decodeToJson(encodedMessageBody);
+    let messageBody;
+    try {
+      messageBody = decodeToJson(encodedMessageBody);
+    } catch (error) {
+      // Acknowledge: a message that cannot be decoded will never succeed, redelivering it only loops
+      throw new CustomError(
+        HTTP_STATUS_SUCCESS_ACCEPTED,
+        `The incoming message data could not be decoded: ${error.message}`
+      );
+    }
     doValidation(messageBody);
 
     const orderId = messageBody?.resource?.id;
     const cart = await getCartByOrderId(orderId);
     if (cart) {
       await syncToTaxProvider(orderId, cart);
+    } else {
+      logger.info(
+        `Order ${orderId} has no cart (for example an order created without one). Nothing to sync.`
+      );
     }
   } catch (err) {
     logger.error(err);
-    if (err.statusCode) return response.status(err.statusCode).send(err);
+    if (Number.isInteger(err.statusCode))
+      return response.status(err.statusCode).send(err);
     return response.status(HTTP_STATUS_SERVER_ERROR).send(err);
   }
 

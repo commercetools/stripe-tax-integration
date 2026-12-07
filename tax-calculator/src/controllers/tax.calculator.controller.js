@@ -1,114 +1,144 @@
 import _ from 'lodash';
 import stripe from 'stripe';
-import {logger} from '../utils/logger.utils.js';
-import {
-    HTTP_STATUS_BAD_REQUEST,
-    HTTP_STATUS_SERVER_ERROR,
-    HTTP_STATUS_SUCCESS_ACCEPTED,
-} from '../constants/http.status.constants.js';
-
-import CustomError from '../errors/custom.error.js';
+import { logger } from '../utils/logger.utils.js';
+import { HTTP_STATUS_SUCCESS_ACCEPTED } from '../constants/http.status.constants.js';
+import ExtensionError, {
+  EXTENSION_ERROR_CODE_INVALID_INPUT,
+  EXTENSION_ERROR_CODE_INVALID_OPERATION,
+} from '../errors/extension.error.js';
 import configUtils from '../utils/config.util.js';
+import { createApiRoot } from '../clients/create.client.js';
+import { TAX_CALCULATION_REFERENCE_FIELD } from '../constants/custom.type.constants.js';
+import { prepareTaxCalculation } from '../extension/cart.preparation.js';
+import { buildStripeCalculationRequest } from '../extension/stripe.request.js';
+import { buildLineItemTaxActions } from '../extension/tax.actions.js';
+import { toExtensionResponse } from '../extension/response.js';
 
-const CTP_TYPE_TAX_TXN_KEY = 'stripe-tax';
+const EXTERNAL_AMOUNT_TAX_MODE = 'ExternalAmount';
 
+/**
+ * Handles the API Extension call made by commercetools when a cart matching the trigger is
+ * created or updated. Answers with the update actions that store the Stripe tax calculation on the
+ * cart (200), with no actions when the cart is not ready to be taxed, or with a validation failure
+ * (400, see extension/response.js).
+ */
 export const taxHandler = async (request, response) => {
-    let calculation;
-
-    logger.info(`request body: ${JSON.stringify(request.body)}`);
-    const cartRequestBody = request.body?.resource?.obj;
-    if (_.isEmpty(cartRequestBody)) {
-        return response
-            .status(HTTP_STATUS_BAD_REQUEST)
-            .send(
-                new CustomError(
-                    HTTP_STATUS_BAD_REQUEST,
-                    'Missing cart information in the request body.'
-                )
-            );
+  try {
+    const cart = request.body?.resource?.obj;
+    if (_.isEmpty(cart)) {
+      throw new ExtensionError(
+        EXTENSION_ERROR_CODE_INVALID_INPUT,
+        'Missing cart information in the request body.'
+      );
     }
-
-    const taxRequest = mapCartRequestToTaxRequest(cartRequestBody);
-    let actionItems;
-    try {
-        const stripeInstance = new stripe(configUtils.readConfiguration().stripeApiToken);
-        calculation = await stripeInstance.tax.calculations.create(taxRequest);
-
-        actionItems = await addUpdateCartLineItems(cartRequestBody.id, calculation);
-    } catch (err) {
-        logger.error(err);
-        if (err.statusCode) return response.status(err.statusCode).send(err);
-        return response.status(HTTP_STATUS_SERVER_ERROR).send(err);
-    }
-
-    return response.status(HTTP_STATUS_SUCCESS_ACCEPTED).send(
-        { actions: actionItems }
+    // The cart holds personal data (addresses), so only identify it in the logs
+    logger.info(
+      `Tax calculation requested for cart ${cart.id} (state=${cart.cartState}, taxMode=${cart.taxMode}, lineItems=${cart.lineItems?.length ?? 0})`
     );
+
+    const prepared = prepareTaxCalculation(cart);
+    if (prepared.skip) {
+      logger.warn(`Cart ${cart.id} skipped: ${prepared.skip}`);
+      return response
+        .status(HTTP_STATUS_SUCCESS_ACCEPTED)
+        .send({ actions: [] });
+    }
+
+    // Fail before calling Stripe if the tax mode cannot be set on this cart
+    const taxModeActions = buildTaxModeActions(cart);
+
+    const config = configUtils.readConfiguration();
+    const stripeInstance = new stripe(config.stripeRestrictedApiKey);
+    const calculation = await stripeInstance.tax.calculations.create(
+      buildStripeCalculationRequest(prepared)
+    );
+
+    const actions = [
+      ...taxModeActions,
+      await buildCalculationReferenceAction(cart, calculation.id),
+      ...buildLineItemTaxActions(calculation, prepared.address.country),
+    ];
+    return response.status(HTTP_STATUS_SUCCESS_ACCEPTED).send({ actions });
+  } catch (err) {
+    // Build the response before logging: the logger prefixes the message of the error it is given
+    const { status, body } = toExtensionResponse(err);
+    logger.error(err);
+    return response.status(status).send(body);
+  }
 };
 
-async function addUpdateCartLineItems(cartId, calculation) {
-    let actionItems = [];
+/**
+ * setLineItemTaxAmount only works on carts in the ExternalAmount tax mode, so a cart that matched
+ * the Extension trigger in another mode is switched first. The returned actions must come first.
+ * commercetools does not allow changeTaxMode on Frozen carts, so those are rejected up front with
+ * an explicit message instead of failing later with a commercetools error.
+ */
+export function buildTaxModeActions(cart) {
+  if (cart.taxMode === EXTERNAL_AMOUNT_TAX_MODE) return [];
 
-    actionItems.push({
-        action: "setCustomType",
-        type: {
-            key: `${CTP_TYPE_TAX_TXN_KEY}`,
-            typeId: "type"
-        },
-        fields: {
-            taxCalculationReference: calculation.id
-        }
-    });
+  if (cart.cartState === 'Frozen') {
+    throw new ExtensionError(
+      EXTENSION_ERROR_CODE_INVALID_OPERATION,
+      `The cart is frozen and its tax mode is ${cart.taxMode}, but commercetools does not allow changing the tax mode of a frozen cart. ` +
+        `Set the tax mode to ${EXTERNAL_AMOUNT_TAX_MODE} before the cart is frozen, or let the Extension trigger on active carts (CTP_EXTENSION_TRIGGER_CONDITION).`
+    );
+  }
 
-    const taxRateDetails = calculation.tax_breakdown[0]?.tax_rate_details;
-    const calculatedLineItems = calculation.line_items?.data;
-    for (const lineItemTaxData of calculatedLineItems) {
-        actionItems.push({
-            action: "setLineItemTaxAmount",
-            lineItemId: lineItemTaxData.reference,
-            externalTaxAmount: {
-                totalGross: {
-                    currencyCode: calculation.currency?.toUpperCase(),
-                    centAmount: lineItemTaxData.amount_tax
-                },
-                taxRate: {
-                    name: taxRateDetails?.tax_type,
-                    amount: parseFloat(taxRateDetails?.percentage_decimal),
-                    country: taxRateDetails?.country
-                }
-            }
-        });
-    }
-
-    return actionItems;
+  return [{ action: 'changeTaxMode', taxMode: EXTERNAL_AMOUNT_TAX_MODE }];
 }
 
-function mapCartRequestToTaxRequest(cartRequest) {
-    let taxRequest = {customer_details: {address: {}}, line_items: []};
+let customTypeId;
 
-    taxRequest.currency = cartRequest.totalPrice?.currencyCode;
-    taxRequest.customer_details.address.country = cartRequest.country;
+/**
+ * Resolve (and cache) the id of the custom type configured by CTP_CUSTOM_TYPE_KEY.
+ * The type is created or extended by the order-syncer post-deploy script.
+ */
+async function getCustomTypeId(typeKey) {
+  if (!customTypeId) {
+    const { body } = await createApiRoot()
+      .types()
+      .withKey({ key: typeKey })
+      .get()
+      .execute();
+    customTypeId = body.id;
+  }
+  return customTypeId;
+}
 
-    let cartShippingAddress = {};
-    if(cartRequest.shippingMode === 'Single'){
-        cartShippingAddress = cartRequest.shippingAddress;
-    } else {
-        cartShippingAddress = cartRequest.shipping[0]?.shippingAddress;
-    }
-    taxRequest.customer_details.address.postal_code = cartShippingAddress.postal_code;
-    taxRequest.customer_details.address.line1 = cartShippingAddress.streetName;
-    taxRequest.customer_details.address_source = 'shipping';
+/**
+ * Store the Stripe calculation id on the cart without losing custom fields the cart already has.
+ * setCustomType replaces the whole custom object, so it is only used for carts without a custom type.
+ */
+export async function buildCalculationReferenceAction(
+  cart,
+  calculationId,
+  resolveTypeId = getCustomTypeId
+) {
+  const typeKey = configUtils.readConfiguration().customTypeKey;
 
-    for (const cartLineItem of cartRequest.lineItems) {
+  if (!cart.custom?.type) {
+    return {
+      action: 'setCustomType',
+      type: {
+        key: typeKey,
+        typeId: 'type',
+      },
+      fields: {
+        [TAX_CALCULATION_REFERENCE_FIELD]: calculationId,
+      },
+    };
+  }
 
-        let lineItemData = {};
-        lineItemData.amount = cartLineItem.totalPrice?.centAmount;
-        lineItemData.reference = cartLineItem.id;
+  if (cart.custom.type.id !== (await resolveTypeId(typeKey))) {
+    throw new ExtensionError(
+      EXTENSION_ERROR_CODE_INVALID_OPERATION,
+      `The cart already uses another custom type. Set CTP_CUSTOM_TYPE_KEY to the key of the type used on your carts (currently "${typeKey}").`
+    );
+  }
 
-        taxRequest.line_items.push(lineItemData);
-    }
-
-    taxRequest.expand = ['line_items']
-
-    return taxRequest;
+  return {
+    action: 'setCustomField',
+    name: TAX_CALCULATION_REFERENCE_FIELD,
+    value: calculationId,
+  };
 }

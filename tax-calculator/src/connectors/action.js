@@ -1,19 +1,19 @@
 import _ from 'lodash';
 import { serializeError } from 'serialize-error';
 import { logger } from '../utils/logger.utils.js';
-import extensionTemplate from "./../../resources/api-extension.json" assert { type: 'json' };
+import { buildExtensionDraft } from './extension.draft.js';
 
 export async function createCTPExtension(
   apiRoot,
   ctpTaxCalculatorExtensionKey,
-  ctpExtensionBaseUrl
+  ctpExtensionBaseUrl,
+  trigger
 ) {
   try {
-    const extensionDraft = JSON.parse(
-      _.template(JSON.stringify(extensionTemplate))({
-        ctpTaxCalculatorExtensionKey,
-        ctpExtensionBaseUrl,
-      })
+    const extensionDraft = buildExtensionDraft(
+      ctpTaxCalculatorExtensionKey,
+      ctpExtensionBaseUrl,
+      trigger
     );
 
     logger.info(`Connect tax-integration deployment service url: ${ctpExtensionBaseUrl} `)
@@ -54,7 +54,8 @@ export async function createCTPExtension(
   } catch (err) {
     throw Error(
       `Failed to sync API extension (key=${ctpTaxCalculatorExtensionKey}). ` +
-        `Error: ${JSON.stringify(serializeError(err))}`
+        `Error: ${JSON.stringify(serializeError(err))}`,
+      { cause: err }
     );
   }
 }

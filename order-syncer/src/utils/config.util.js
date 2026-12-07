@@ -1,4 +1,5 @@
 import CustomError from '../errors/custom.error.js';
+import { DEFAULT_CTP_CUSTOM_TYPE_KEY } from '../constants/connectors.constants.js';
 import envValidators from '../validators/env-var.validator.js';
 import { getValidateMessages } from '../validators/helpers.validator.js';
 
@@ -13,8 +14,11 @@ export default function readConfiguration() {
     clientId: process.env.CTP_CLIENT_ID,
     clientSecret: process.env.CTP_CLIENT_SECRET,
     projectKey: process.env.CTP_PROJECT_KEY,
-    scope: process.env.CTP_SCOPE,
-    region: process.env.CTP_REGION,
+    scope: process.env.CTP_SCOPE || undefined,
+    apiUrl: process.env.CTP_API_URL,
+    authUrl: process.env.CTP_AUTH_URL,
+    customTypeKey:
+      process.env.CTP_CUSTOM_TYPE_KEY || DEFAULT_CTP_CUSTOM_TYPE_KEY,
   };
 
   const validationErrors = getValidateMessages(envValidators, envVars);

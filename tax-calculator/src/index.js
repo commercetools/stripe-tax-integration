@@ -1,7 +1,6 @@
 import 'dotenv/config';
 
 import express from 'express';
-import bodyParser from 'body-parser';
 
 // Import routes
 import taxCalculatorRouter from './routes/tax.calculator.route.js';
@@ -13,8 +12,8 @@ const PORT = 8080;
 const app = express();
 
 // Define configurations
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Define routes
 app.use('/', taxCalculatorRouter);

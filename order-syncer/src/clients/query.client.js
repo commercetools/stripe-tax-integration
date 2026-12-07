@@ -14,7 +14,7 @@ export async function getCartByOrderId(orderId) {
     })
     .get({ queryArgs })
     .execute()
-    .then((response) => response.body?.cart.obj)
+    .then((response) => response.body?.cart?.obj)
     .catch((error) => {
       throw new CustomError(HTTP_STATUS_SUCCESS_ACCEPTED, error.message, error);
     });

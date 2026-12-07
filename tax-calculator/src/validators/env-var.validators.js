@@ -2,8 +2,10 @@ import {
   optional,
   standardString,
   standardKey,
-  region,
+  standardUrl,
 } from './helpers.validators.js';
+
+import { VALID_EXTENSION_TRIGGER_ACTIONS } from '../constants/extension.constants.js';
 
 /**
  * Create here your own validators
@@ -45,9 +47,52 @@ const envValidators = [
     { min: 2, max: undefined }
   ),
 
-  region(['region'], {
-    code: 'InvalidRegion',
-    message: 'Not a valid region.',
+  standardKey(['customTypeKey'], {
+    code: 'InvalidCustomTypeKey',
+    message: 'CTP_CUSTOM_TYPE_KEY should be a valid type key.',
+    referencedBy: 'environmentVariables',
+  }),
+
+  [
+    ['extensionTriggerActions'],
+    [
+      [
+        (actions) =>
+          Array.isArray(actions) &&
+          actions.length > 0 &&
+          actions.every((action) =>
+            VALID_EXTENSION_TRIGGER_ACTIONS.includes(action)
+          ),
+        {
+          code: 'InvalidExtensionTriggerActions',
+          message: `CTP_EXTENSION_TRIGGER_ACTIONS should be a comma separated list of: ${VALID_EXTENSION_TRIGGER_ACTIONS.join(
+            ', '
+          )}.`,
+          referencedBy: 'environmentVariables',
+        },
+      ],
+    ],
+  ],
+
+  standardString(
+    ['extensionTriggerCondition'],
+    {
+      code: 'InvalidExtensionTriggerCondition',
+      message: 'CTP_EXTENSION_TRIGGER_CONDITION should not be empty.',
+      referencedBy: 'environmentVariables',
+    },
+    { min: 1, max: undefined }
+  ),
+
+  standardUrl(['apiUrl'], {
+    code: 'InvalidApiUrl',
+    message: 'CTP_API_URL should be a valid http(s) URL.',
+    referencedBy: 'environmentVariables',
+  }),
+
+  standardUrl(['authUrl'], {
+    code: 'InvalidAuthUrl',
+    message: 'CTP_AUTH_URL should be a valid http(s) URL.',
     referencedBy: 'environmentVariables',
   }),
 ];

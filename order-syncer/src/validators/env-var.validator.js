@@ -2,7 +2,7 @@ import {
   optional,
   standardString,
   standardKey,
-  region,
+  standardUrl,
 } from './helpers.validator.js';
 
 /**
@@ -45,9 +45,21 @@ const envValidators = [
     { min: 2, max: undefined }
   ),
 
-  region(['region'], {
-    code: 'InvalidRegion',
-    message: 'Not a valid region.',
+  standardKey(['customTypeKey'], {
+    code: 'InvalidCustomTypeKey',
+    message: 'CTP_CUSTOM_TYPE_KEY should be a valid type key.',
+    referencedBy: 'environmentVariables',
+  }),
+
+  standardUrl(['apiUrl'], {
+    code: 'InvalidApiUrl',
+    message: 'CTP_API_URL should be a valid http(s) URL.',
+    referencedBy: 'environmentVariables',
+  }),
+
+  standardUrl(['authUrl'], {
+    code: 'InvalidAuthUrl',
+    message: 'CTP_AUTH_URL should be a valid http(s) URL.',
     referencedBy: 'environmentVariables',
   }),
 ];

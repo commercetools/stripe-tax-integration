@@ -1,111 +1,162 @@
 # stripe-tax-integration
 
-This is a connect application for a tax integration connector for tax amount calculation performed by external tax provider [stripe](https://stripe.com/docs) with cart/order data from composable commerce. This repository is developed based on [connect-tax-integration-template](https://github.com/commercetools/connect-tax-integration-template)
+A [commercetools Connect](https://docs.commercetools.com/connect) connector that calculates tax for commercetools carts with [Stripe Tax](https://docs.stripe.com/tax) and records the resulting tax transaction against the order, for accounting and filing. It is based on the [connect-tax-integration-template](https://github.com/commercetools/connect-tax-integration-template).
 
-This connector uses the [Cart](https://docs.commercetools.com/api/projects/carts),  [Order](https://docs.commercetools.com/api/projects/orders), [API Extension](https://docs.commercetools.com/api/projects/api-extensions), data models from commercetools composable commerce which can be used for querying Store-specific product data to sync into external systems. Connector is based on asynchronous [Subscriptions](https://docs.commercetools.com/api/projects/subscriptions) to keep the external systems up to date.
+## How it works
 
-## Connector Features
-- NodeJS supported.
-- Uses Express as web server framework.
-- Uses [commercetools SDK](https://docs.commercetools.com/sdk/js-sdk-getting-started) for the commercetools-specific communication.
-- Includes local development utilities in npm commands to build, start, test, lint & prettify code.
-- Uses JSON formatted logger with log levels
-- Setup sample unit and integration tests with [sinon](https://sinonjs.org/), [Jest](https://jestjs.io/) and [supertest](https://github.com/ladjs/supertest#readme)
+The repository contains two Connect applications:
 
-## Prerequisite
-#### 1. commercetools composable commerce API client
-Users are expected to create API client responsible for API extension creation as well as fetching cart and order details from composable commerce project, API client should have enough scope to be able to do so. These API client details are taken as input as an environment variable/ configuration for connect. Details of composable commerce project can be provided as environment variables (configuration for connect) `CTP_PROJECT_KEY` , `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET`, `CTP_SCOPE`, `CTP_REGION`. For details, please read [Deployment Configuration](./README.md#deployment-configuration).
+| Application | Type | Trigger | What it does |
+| --- | --- | --- | --- |
+| [`tax-calculator`](tax-calculator/README.md) | service | commercetools [API Extension](https://docs.commercetools.com/api/projects/api-extensions) on cart updates (configurable, see [API Extension trigger](#api-extension-trigger)) | Calls Stripe to calculate the tax of the cart and returns the tax amounts and the Stripe calculation id as cart update actions. |
+| [`order-syncer`](order-syncer/README.md) | event | commercetools [Subscription](https://docs.commercetools.com/api/projects/subscriptions) on `OrderCreated` | Creates a Stripe tax transaction from the stored calculation and saves its id on the order. |
 
-#### 2. Stripe tax provider
-Users are expected to create api clients/ keys in [stripe tax provider](https://stripe.com/docs/api). Those details are taken as input as an environment variable / configuration for connect. API token to stripe tax provider can be provided as environment variables (configuration for connect) `TAX_PROVIDER_API_TOKEN`.For details, please read [Deployment Configuration](./README.md#deployment-configuration).
- 
-## Getting started
-The connector contains two separated modules :
-- Tax Calculator : Provides a REST-API to users to calculate tax amount through stripe tax provider by inputting cart details. It is triggered automatically by API extension when cart(should be in `frozen` state and with tax mode as `ExternalAmount`) is updated.  
-- Order Syncer : Receives message from commercetools project once there is an order created in commercetools store. The order and its corresponding cart details are then synchronized to the tax provider for accounting and compliance purposes in addition to filing tax returns with tax authorities.
+Both applications run [post-deploy and pre-undeploy scripts](connect.yaml) that create and remove the Extension (tax-calculator) and the Subscription (order-syncer), and that create or extend the custom type holding the Stripe references.
 
-Regarding the development of both modules, please refer to the following documentations:
-- [Development of Tax Calculator](tax-calculator/README.md)
-- [Development of Order Syncer](order-syncer/README.md)
+## Requirements
 
-#### 1. Develop your specific needs 
-To calculate tax amount by cart details and synchronize order details to stripe tax provider, users need to extend this connector with the following tasks
-- Data Persistence: Implementation to communicate between this connector application and the external system using libraries provided by stripe tax provider. Please remember that the product data might not be saved into the stripe system in a single attempt, it should have needed retry and recovery mechanism.
+- **Node.js 24 (24.22.3 or newer) or 26 (26.13.1 or newer)**, declared in `engines` in each app. Connect builds with Google's buildpack, which picks the Node version from that range (Connect supports Node 22 and 24), so it is a range rather than an exact version: an exact version that the buildpack does not provide fails the build with a 404. `.nvmrc` points local development at Node 26.
+- A **Stripe account with Stripe Tax set up**, and a restricted API key with the permissions below.
+- A **commercetools project**. The API client is generated by Connect, see [commercetools API client](#commercetools-api-client).
 
-#### 2. Register as connector in commercetools Connect
-Follow guidelines [here](https://docs.commercetools.com/connect/getting-started) to register the connector for public/private use.
+## Stripe API key
 
-## Deployment Configuration
-In order to deploy your customized connector application on commercetools Connect, it needs to be published. For details, please refer to [documentation about commercetools Connect](https://docs.commercetools.com/connect/concepts)
-In addition, in order to support connect, the tax integration connector has a folder structure as listed below
+The connector needs a Stripe API key. Use a [restricted API key](https://docs.stripe.com/keys/restricted-api-keys) (`rk_test_…` / `rk_live_…`) instead of the account secret key, so that a leaked key can only do what the connector needs.
+
+### Required permissions
+
+Only **one** permission is needed, and everything else stays at **None** (the default):
+
+| Permission | Level | API identifier |
+| --- | --- | --- |
+| Tax calculations and transactions | **Write** | `tax_calculations_and_transactions_write` |
+
+It covers every Stripe call the connector makes:
+
+| Application | Stripe call | Endpoint |
+| --- | --- | --- |
+| tax-calculator | `tax.calculations.create` | `POST /v1/tax/calculations` |
+| order-syncer | `tax.transactions.createFromCalculation` | `POST /v1/tax/transactions/create_from_calculation` |
+
+The API identifiers come from Stripe's [permissions reference](https://docs.stripe.com/keys/permissions-reference). Write implies Read on the same resource, so no separate read permission is needed.
+
+The connector does not need, and the key should not get, access to Customers, Charges, Payment Intents, Payouts, Tax settings or registrations, or any other resource.
+
+### Creating the key
+
+1. In the Stripe Dashboard, open the [API keys](https://dashboard.stripe.com/apikeys) tab and click **Create restricted key**. Start from zero permissions rather than a preconfigured set.
+2. Give the key a name, set **Tax calculations and transactions** to **Write**, leave every other permission on **None**, and click **Create key**.
+3. Complete the two-factor verification and copy the key. Stripe shows the value only once, so store it right away.
+4. Provide it to the connector as the `STRIPE_RESTRICTED_API_KEY` secured configuration (see [Configuration](#configuration)).
+
+Create and verify the key in a Stripe **sandbox** first (`rk_test_…`), then create a separate `rk_live_…` key with the same permission for production.
+
+If the permission is missing, Stripe rejects the call with a permission error. The tax-calculator then returns that error from the Extension, and the order-syncer logs it and does not record the transaction. Check the key's permissions first when you see this.
+
+## commercetools API client
+
+No API client has to be created by hand. Connect generates one API client at deployment time, restricted to the scopes declared in `inheritAs.apiClient.scopes` of [`connect.yaml`](connect.yaml), and injects its details into both applications. The client that runs the deployment needs the `manage_api_clients` and `manage_connectors_deployments` scopes; these are not part of `connect.yaml`.
+
+| Scope | Used by | Why |
+| --- | --- | --- |
+| `manage_extensions` | tax-calculator | Post-deploy creates or updates the cart API Extension, pre-undeploy deletes it |
+| `manage_subscriptions` | order-syncer | Post-deploy creates the `OrderCreated` Subscription, pre-undeploy deletes it |
+| `manage_types` | order-syncer, tax-calculator | Post-deploy creates or extends the custom type; tax-calculator reads it |
+| `manage_orders` | order-syncer | Reads the order and its expanded cart, sets the tax transaction reference on the order |
+
+There is one client shared by both applications, so each application holds the union of these scopes.
+
+## Configuration
+
+All configuration is declared in [`connect.yaml`](connect.yaml) and reaches the applications as environment variables.
+
+| Variable | Provided by | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `CTP_PROJECT_KEY`, `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET`, `CTP_SCOPE` | Connect (generated API client) | injected | | Credentials and scopes of the generated API client. Do not declare them in `connect.yaml`. |
+| `CTP_API_URL`, `CTP_AUTH_URL` | Connect (generated API client) | injected | | commercetools API and Auth URLs of the project region. They replace the former `CTP_REGION`. |
+| `STRIPE_RESTRICTED_API_KEY` | Global secured configuration | yes | | Stripe restricted API key, see [Stripe API key](#stripe-api-key). |
+| `CTP_CUSTOM_TYPE_KEY` | Global configuration | no | `stripe-tax` | Key of the custom type that stores the Stripe references, see [Custom type](#custom-type). |
+| `CTP_EXTENSION_TRIGGER_ACTIONS` | tax-calculator configuration | no | `Update` | Cart actions that trigger the Extension: `Create`, `Update` or both, comma separated. |
+| `CTP_EXTENSION_TRIGGER_CONDITION` | tax-calculator configuration | no | `taxMode="ExternalAmount" and cartState="Frozen"` | Cart predicate that decides which carts are sent to Stripe. |
+
+## Custom type
+
+The connector stores two references in custom fields:
+
+- `taxCalculationReference`: the Stripe calculation id, set on the cart by tax-calculator.
+- `taxTransactionReference`: the Stripe transaction id, set on the order by order-syncer.
+
+The `order` resource type id covers carts and orders alike, and a cart's custom fields are copied to the order when it is placed.
+
+A cart or order can only have one custom type, so merchants that already use one point `CTP_CUSTOM_TYPE_KEY` to its key:
+
+- **The type exists:** the order-syncer post-deploy script adds the two missing field definitions and never changes or removes existing fields. The type must already include `order` in its `resourceTypeIds` (this cannot be changed on an existing type), and an already existing field with one of the two names must be a `String`. Otherwise post-deploy fails with an explicit message.
+- **The type does not exist:** it is created (default key `stripe-tax`).
+- **Carts:** tax-calculator keeps the cart's other custom fields. It only sets `taxCalculationReference` when the cart already uses the configured type, and sets the whole type only on carts that have none. A cart that uses a different type is rejected with a `400` pointing to `CTP_CUSTOM_TYPE_KEY`, rather than overwriting the merchant's data.
+
+## API Extension trigger
+
+The tax-calculator post-deploy script creates the API Extension on the `cart` resource. Two settings control when it fires:
+
+- `CTP_EXTENSION_TRIGGER_ACTIONS`: `Create`, `Update` or both. Default `Update`.
+- `CTP_EXTENSION_TRIGGER_CONDITION`: a commercetools [query predicate](https://docs.commercetools.com/api/predicates/query) on the cart. The default, `taxMode="ExternalAmount" and cartState="Frozen"`, only calls Stripe for frozen carts that use external tax amounts.
+
+**Tax mode.** Stripe amounts can only be set on carts in the `ExternalAmount` tax mode. When a cart matches the trigger in another mode, the tax-calculator sets the mode itself (`changeTaxMode`, always the first returned action), so the condition does not have to require `taxMode="ExternalAmount"`. commercetools does not allow changing the tax mode of a **frozen** cart, so a frozen cart that is not already in `ExternalAmount` is rejected with a `400` before Stripe is called. To have the mode set for you, trigger on active carts (for example a condition without `cartState="Frozen"`); with the default condition the carts already have the right mode.
+
+The values are applied at post-deploy. If the Extension already exists, redeploying with new values updates its triggers in place, and invalid actions fail with an explicit configuration error. The Extension has a 2 second timeout and Stripe is called on every matching cart update, so keep the condition narrow.
+
+## Deployment
+
+Connect reads [`connect.yaml`](connect.yaml) from the repository root. See the [Connect documentation](https://docs.commercetools.com/connect/getting-started) to register the connector for private or public use.
+
 ```
+├── connect.yaml
 ├── tax-calculator
 │   ├── src
 │   ├── test
 │   └── package.json
-├── order-syncer
-│   ├── src
-│   ├── test
-│   └── package.json
-└── connect.yaml
+└── order-syncer
+    ├── src
+    ├── test
+    └── package.json
 ```
 
-Connect deployment configuration is specified in `connect.yaml` which is required information needed for publishing of the application. Following is the deployment configuration used by tax-calculator and order-syncer modules
+The credentials and the Stripe key are declared once under `inheritAs`, so the applications only declare the settings that are specific to them.
+
+## Local development
+
+Use the Node version from `.nvmrc` (`nvm use`), then in each application folder:
+
 ```
-deployAs:
-  - name: tax-calculator
-    applicationType: service
-    endpoint: /taxCalculator
-    scripts:
-      postDeploy: npm install && npm run connector:post-deploy
-      preUndeploy: npm install && npm run connector:pre-undeploy
-    configuration:
-      standardConfiguration:
-        - key: CTP_REGION
-          description: region of commercetools composable commerce project
-      securedConfiguration:
-        - key: CTP_PROJECT_KEY
-          description: commercetools composable commerce project key
-        - key: CTP_CLIENT_ID
-          description: commercetools composable commerce client ID
-        - key: CTP_CLIENT_SECRET
-          description: commercetools composable commerce client secret
-        - key: CTP_SCOPE
-          description: commercetools composable commerce client scope
-        - key: TAX_PROVIDER_API_TOKEN
-          description: API Token for communication between the connector and tax provider
-  - name: order-syncer
-    applicationType: event
-    endpoint: /orderSyncer
-    scripts:
-      postDeploy: npm install && npm run connector:post-deploy
-      preUndeploy: npm install && npm run connector:pre-undeploy
-    configuration:
-      standardConfiguration:
-        - key: CTP_REGION
-          description: region of commercetools composable commerce project
-      securedConfiguration:
-        - key: CTP_PROJECT_KEY
-          description: commercetools project key
-        - key: CTP_CLIENT_ID
-          description: commercetools client ID
-        - key: CTP_CLIENT_SECRET
-          description: commercetools client secreet
-        - key: CTP_SCOPE
-          description: commercetools client scope
-        - key: TAX_PROVIDER_API_TOKEN
-          description: API Token for communication between the connector and tax provider
+npm install
+npm run lint
+npm run test:unit
+npm run start
 ```
 
-Here you can see the details about various variables in configuration
-- CTP_PROJECT_KEY: The key of commercetools composable commerce project.
-- CTP_CLIENT_ID: The client ID of your commercetools composable commerce user account. It is used in commercetools client to communicate with commercetools composable commerce via SDK.
-- CTP_CLIENT_SECRET: The client secret of commercetools composable commerce user account. It is used in commercetools client to communicate with commercetools composable commerce via SDK.
-- CTP_SCOPE: The scope constrains the endpoints to which the commercetools client has access, as well as the read/write access right to an endpoint.
-- CTP_REGION: As the commercetools composable commerce APIs are provided in six different region, it defines the region which your commercetools composable commerce user account belongs to.
-- TAX_PROVIDER_API_TOKEN: It defines the API token provided by the stripe system, which is used to access their API from the connector application.
+Create a `.env` file in `tax-calculator` and in `order-syncer` (it is git-ignored) with an API client that you create yourself with the scopes above:
 
+```
+CTP_PROJECT_KEY=<project key>
+CTP_CLIENT_ID=<client id>
+CTP_CLIENT_SECRET=<client secret>
+CTP_SCOPE=<scopes of the API client>
+CTP_API_URL=https://api.europe-west1.gcp.commercetools.com
+CTP_AUTH_URL=https://auth.europe-west1.gcp.commercetools.com
+STRIPE_RESTRICTED_API_KEY=rk_test_...
+```
 
-## Recommendations
-#### Implement your own test cases
-We have provided sample unit and integration test cases with [sinon](https://sinonjs.org/), [Jest](https://jestjs.io/) and [supertest](https://github.com/ladjs/supertest#readme). The implementation is under `test` folder in both `tax-calculator` and `order-syncer` modules. It is recommended to implement further test cases based on your own needs to test your development. 
+Use the URLs of your project region. `CTP_CUSTOM_TYPE_KEY`, `CTP_EXTENSION_TRIGGER_ACTIONS` and `CTP_EXTENSION_TRIGGER_CONDITION` are optional. The post-deploy and pre-undeploy scripts can be run locally with `npm run connector:post-deploy` and `npm run connector:pre-undeploy`. See the application READMEs for what has to be set up outside Connect (an HTTP tunnel for the Extension, a Pub/Sub topic for the Subscription).
+
+## Tests and CI
+
+Unit tests use [Jest](https://jestjs.io/) and [sinon](https://sinonjs.org/), integration tests add [supertest](https://github.com/ladjs/supertest#readme). The integration tests call commercetools and Stripe, so they need real credentials.
+
+The GitHub Actions workflow lints, checks formatting and runs `test:ci` for both applications on Node 24 and 26. It needs these in the repository settings (**Settings → Secrets and variables → Actions**):
+
+| Name | Type |
+| --- | --- |
+| `CTP_PROJECT_KEY`, `CTP_CLIENT_ID`, `CTP_API_URL`, `CTP_AUTH_URL` | Variables |
+| `CTP_CLIENT_SECRET`, `CTP_SCOPE`, `STRIPE_RESTRICTED_API_KEY` | Secrets |
+
+Use a Stripe `rk_test_…` key for CI. If one is missing, the integration tests fail in CI with the list of missing names.

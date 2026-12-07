@@ -53,7 +53,8 @@ export const syncHandler = async (request, response) => {
     }
   } catch (err) {
     logger.error(err);
-    if (err.statusCode) return response.status(err.statusCode).send(err);
+    if (Number.isInteger(err.statusCode))
+      return response.status(err.statusCode).send(err);
     return response.status(HTTP_STATUS_SERVER_ERROR).send(err);
   }
 

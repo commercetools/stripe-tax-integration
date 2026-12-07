@@ -16,7 +16,8 @@ describe('sync.controller.spec', () => {
       clientSecret: 'dummy-ctp-client-secret',
       projectKey: 'dummy-ctp-project-key',
       scope: 'dummy-ctp-scope',
-      region: 'dummy-ctp-region',
+      apiUrl: 'https://api.dummy.commercetools.com',
+      authUrl: 'https://auth.dummy.commercetools.com',
     };
 
     sinon.stub(ConfigUtil, 'default').callsFake(() => {

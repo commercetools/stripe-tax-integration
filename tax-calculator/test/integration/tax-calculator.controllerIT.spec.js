@@ -1,11 +1,33 @@
-import { expect, describe, afterAll, it } from '@jest/globals';
+import { expect, describe, beforeAll, afterAll, it } from '@jest/globals';
 import request from 'supertest';
 import server from '../../src/index.js';
 import {HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_SUCCESS_ACCEPTED} from '../../src/constants/http.status.constants.js';
 import { createApiRoot } from "../../src/clients/create.client.js";
-import cartRequestPayload from "./../../resources/cartRequest.json" assert { type: 'json' };
+import cartRequestPayload from "./../../resources/cartRequest.json" with { type: 'json' };
 
 /** Reminder : Please put mandatory environment variables in the settings of your github repository **/
+
+// The cart calculation test calls a real API, so it needs credentials.
+// Locally it is skipped when they are missing. In CI (CI=true) a missing repository variable or secret
+// fails the suite with the list of missing variables, instead of skipping or returning an opaque 500.
+const requiredEnv = [
+  'CTP_PROJECT_KEY',
+  'CTP_CLIENT_ID',
+  'CTP_CLIENT_SECRET',
+  'CTP_API_URL',
+  'CTP_AUTH_URL',
+  'STRIPE_RESTRICTED_API_KEY',
+];
+const missingEnv = requiredEnv.filter((name) => !process.env[name]);
+const itWithCredentials = missingEnv.length === 0 ? it : it.skip;
+if (missingEnv.length > 0 && process.env.CI) {
+  beforeAll(() => {
+    throw new Error(
+      `Missing environment variables (add them as repository variables or secrets): ${missingEnv.join(', ')}`
+    );
+  });
+}
+
 describe('Test tax-calculator.controller.js', () => {
   it(`When resource identifier is absent in URL, it should return 404 http status`, async () => {
     let response = {};
@@ -35,7 +57,7 @@ describe('Test tax-calculator.controller.js', () => {
     expect(response.statusCode).toEqual(HTTP_STATUS_BAD_REQUEST);
   });
 
-  it(`When payload body exists with correct cart information, 
+  itWithCredentials(`When payload body exists with correct cart information, 
                 it should returns actionItems to update the cart`, async () => {
     let response = {};
 

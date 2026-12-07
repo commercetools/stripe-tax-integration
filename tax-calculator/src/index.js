@@ -1,11 +1,11 @@
 import 'dotenv/config';
 
 import express from 'express';
-import bodyParser from 'body-parser';
 
 // Import routes
 import taxCalculatorRouter from './routes/tax.calculator.route.js';
 import { logger } from './utils/logger.utils.js';
+import { logStartupDiagnostics } from './utils/startup.diagnostics.js';
 
 const PORT = 8080;
 
@@ -13,8 +13,8 @@ const PORT = 8080;
 const app = express();
 
 // Define configurations
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Define routes
 app.use('/', taxCalculatorRouter);
@@ -22,6 +22,7 @@ app.use('/', taxCalculatorRouter);
 // Listen the application
 const server = app.listen(PORT, () => {
   logger.info(`⚡️ Event application listening on port ${PORT}`);
+  logStartupDiagnostics();
 });
 
 export default server;

@@ -1,22 +1,28 @@
 import _ from 'lodash';
 import { serializeError } from 'serialize-error';
 import { logger } from '../utils/logger.utils.js';
-import extensionTemplate from "./../../resources/api-extension.json" assert { type: 'json' };
+import { buildExtensionDraft } from './extension.draft.js';
 
 export async function createCTPExtension(
   apiRoot,
   ctpTaxCalculatorExtensionKey,
-  ctpExtensionBaseUrl
+  ctpExtensionBaseUrl,
+  trigger
 ) {
   try {
-    const extensionDraft = JSON.parse(
-      _.template(JSON.stringify(extensionTemplate))({
-        ctpTaxCalculatorExtensionKey,
-        ctpExtensionBaseUrl,
-      })
+    const extensionDraft = buildExtensionDraft(
+      ctpTaxCalculatorExtensionKey,
+      ctpExtensionBaseUrl,
+      trigger
     );
 
-    logger.info(`Connect tax-integration deployment service url: ${ctpExtensionBaseUrl} `)
+    const triggerInfo = {
+      event: 'extension_sync',
+      extensionKey: ctpTaxCalculatorExtensionKey,
+      destinationUrl: ctpExtensionBaseUrl,
+      triggerActions: trigger?.actions,
+      triggerCondition: trigger?.condition,
+    };
 
     const response = await fetchExtensionByKey(
       apiRoot,
@@ -24,37 +30,46 @@ export async function createCTPExtension(
     );
     const existingExtension = response?.results;
     if (existingExtension?.length) {
-      const updateActions = buildUpdateActions(existingExtension[0], extensionDraft);
+      const updateActions = buildUpdateActions(
+        existingExtension[0],
+        extensionDraft
+      );
       if (updateActions.length > 0) {
         await apiRoot
-            .extensions()
-            .withId({ ID: existingExtension[0].id })
-            .post({
-              body: {
-                actions: updateActions,
-                version: existingExtension[0].version,
-              },
-            })
-            .execute();
+          .extensions()
+          .withId({ ID: existingExtension[0].id })
+          .post({
+            body: {
+              actions: updateActions,
+              version: existingExtension[0].version,
+            },
+          })
+          .execute();
         logger.info(
-            'Successfully updated the API extension for payment resource type ' +
-            `key=${ctpTaxCalculatorExtensionKey}`
+          `[extension] Updated the cart API Extension ${ctpTaxCalculatorExtensionKey}. Only carts matching its trigger are sent to the tax-calculator.`,
+          {
+            ...triggerInfo,
+            changes: updateActions.map((action) => action.action),
+          }
         );
       } else {
-        logger.info('No update actions found to update CTP Extension ' +
-            `key=${ctpTaxCalculatorExtensionKey}` );
+        logger.info(
+          `[extension] The cart API Extension ${ctpTaxCalculatorExtensionKey} is already up to date.`,
+          triggerInfo
+        );
       }
     } else {
-      await apiRoot.extensions().post({ body: extensionDraft}).execute();
+      await apiRoot.extensions().post({ body: extensionDraft }).execute();
       logger.info(
-          'Successfully created an API extension for payment resource type ' +
-          `key=${ctpTaxCalculatorExtensionKey}`
+        `[extension] Created the cart API Extension ${ctpTaxCalculatorExtensionKey}. Only carts matching its trigger are sent to the tax-calculator.`,
+        triggerInfo
       );
     }
   } catch (err) {
     throw Error(
       `Failed to sync API extension (key=${ctpTaxCalculatorExtensionKey}). ` +
-        `Error: ${JSON.stringify(serializeError(err))}`
+        `Error: ${JSON.stringify(serializeError(err))}`,
+      { cause: err }
     );
   }
 }

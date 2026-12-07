@@ -1,4 +1,5 @@
 import { createApiRoot } from '../clients/create.client.js';
+import configUtils from '../utils/config.util.js';
 import { createCTPExtension } from './action.js';
 import {
   CONNECT_SERVICE_URL,
@@ -10,10 +11,16 @@ async function postDeploy(properties) {
   const ctpExtensionBaseUrl = properties.get(CONNECT_SERVICE_URL);
 
   const apiRoot = createApiRoot();
+  const { extensionTriggerActions, extensionTriggerCondition } =
+    configUtils.readConfiguration();
   await createCTPExtension(
     apiRoot,
     CTP_TAX_CALCULATOR_EXTENSION_KEY,
-    ctpExtensionBaseUrl
+    ctpExtensionBaseUrl,
+    {
+      actions: extensionTriggerActions,
+      condition: extensionTriggerCondition,
+    }
   );
 }
 

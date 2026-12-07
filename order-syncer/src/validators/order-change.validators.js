@@ -1,3 +1,4 @@
+import { REASON } from '../utils/diagnosis.util.js';
 import CustomError from '../errors/custom.error.js';
 import {
   HTTP_STATUS_SUCCESS_ACCEPTED,
@@ -12,7 +13,9 @@ export function doValidation(messageBody) {
   if (!messageBody) {
     throw new CustomError(
       HTTP_STATUS_SUCCESS_ACCEPTED,
-      `The incoming message body is missing. No further action is required. `
+      `The incoming message body is missing. No further action is required. `,
+      undefined,
+      REASON.MESSAGE_IGNORED
     );
   }
 
@@ -20,14 +23,18 @@ export function doValidation(messageBody) {
   if (NOTIFICATION_TYPE_RESOURCE_CREATED === messageBody.notificationType) {
     throw new CustomError(
       HTTP_STATUS_SUCCESS_NO_CONTENT,
-      `Incoming message is about subscription resource creation. Skip handling the message`
+      `Incoming message is about subscription resource creation. Skip handling the message`,
+      undefined,
+      REASON.MESSAGE_IGNORED
     );
   }
 
   if (!MESSAGE_TYPE.includes(messageBody.type)) {
     throw new CustomError(
       HTTP_STATUS_SUCCESS_ACCEPTED,
-      ` Message type ${messageBody.type} is incorrect.`
+      ` Message type ${messageBody.type} is incorrect.`,
+      undefined,
+      REASON.MESSAGE_IGNORED
     );
   }
 
@@ -35,10 +42,12 @@ export function doValidation(messageBody) {
   const resourceTypeId = messageBody?.resource?.typeId;
   const resourceId = messageBody?.resource?.id;
 
-  if (resourceTypeId !== 'order' && !resourceId) {
+  if (resourceTypeId !== 'order' || !resourceId) {
     throw new CustomError(
       HTTP_STATUS_SUCCESS_ACCEPTED,
-      ` No order ID is found in message.`
+      ` No order ID is found in message.`,
+      undefined,
+      REASON.MESSAGE_IGNORED
     );
   }
 }

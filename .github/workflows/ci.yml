@@ -6,24 +6,30 @@ jobs:
   build-tax-calculator:
     name: Build the application for tax-calculator
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ['24.x', '26.x']
     env:
-      CTP_CLIENT_ID: ${{ secrets.CTP_CLIENT_ID }}
+      CTP_CLIENT_ID: ${{ vars.CTP_CLIENT_ID }}
       CTP_CLIENT_SECRET: ${{ secrets.CTP_CLIENT_SECRET }}
-      CTP_PROJECT_KEY: ${{ secrets.CTP_PROJECT_KEY }}
+      CTP_PROJECT_KEY: ${{ vars.CTP_PROJECT_KEY }}
       CTP_SCOPE: ${{ secrets.CTP_SCOPE }}
-      CTP_REGION: ${{ secrets.CTP_REGION }}
-      TAX_PROVIDER_API_TOKEN: ${{ secrets.TAX_PROVIDER_API_TOKEN }}
+      CTP_API_URL: ${{ vars.CTP_API_URL }}
+      CTP_AUTH_URL: ${{ vars.CTP_AUTH_URL }}
+      STRIPE_RESTRICTED_API_KEY: ${{ secrets.STRIPE_RESTRICTED_API_KEY }}
     defaults:
       run:
         working-directory: tax-calculator
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Use Node.js 16.x
-        uses: actions/setup-node@v3
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
         with:
-          node-version: '16.x'
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: tax-calculator/package-lock.json
 
       - name: Install modules
         run: npm ci
@@ -37,24 +43,30 @@ jobs:
   build-order-syncer:
     name: Build the application for order-syncer
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ['24.x', '26.x']
     env:
-      CTP_CLIENT_ID: ${{ secrets.CTP_CLIENT_ID }}
+      CTP_CLIENT_ID: ${{ vars.CTP_CLIENT_ID }}
       CTP_CLIENT_SECRET: ${{ secrets.CTP_CLIENT_SECRET }}
-      CTP_PROJECT_KEY: ${{ secrets.CTP_PROJECT_KEY }}
+      CTP_PROJECT_KEY: ${{ vars.CTP_PROJECT_KEY }}
       CTP_SCOPE: ${{ secrets.CTP_SCOPE }}
-      CTP_REGION: ${{ secrets.CTP_REGION }}
-      TAX_PROVIDER_API_TOKEN: ${{ secrets.TAX_PROVIDER_API_TOKEN }}
+      CTP_API_URL: ${{ vars.CTP_API_URL }}
+      CTP_AUTH_URL: ${{ vars.CTP_AUTH_URL }}
+      STRIPE_RESTRICTED_API_KEY: ${{ secrets.STRIPE_RESTRICTED_API_KEY }}
     defaults:
       run:
         working-directory: order-syncer
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Use Node.js 16.x
-        uses: actions/setup-node@v3
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
         with:
-          node-version: '16.x'
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: order-syncer/package-lock.json
 
       - name: Install modules
         run: npm ci

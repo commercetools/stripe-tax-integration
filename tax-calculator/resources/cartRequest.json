@@ -48,7 +48,8 @@
       "shippingAddress": {
         "country": "DE",
         "streetName": "testStreet",
-        "postal_code": "12345"
+        "postalCode": "12345",
+        "city": "Berlin"
       },
       "customLineItems": [],
       "discountCodes": [],

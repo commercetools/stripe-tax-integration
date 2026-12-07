@@ -1,9 +1,9 @@
 export function loadConfig() {
-  if (process.env.TAX_PROVIDER_API_TOKEN) {
+  if (process.env.STRIPE_RESTRICTED_API_KEY) {
     return {
-      taxProviderApiToken: process.env.TAX_PROVIDER_API_TOKEN,
+      stripeRestrictedApiKey: process.env.STRIPE_RESTRICTED_API_KEY,
     };
   } else {
-    throw new Error('Tax provider API token is not provided.');
+    throw new Error('STRIPE_RESTRICTED_API_KEY is not provided.');
   }
 }

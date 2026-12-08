@@ -144,6 +144,21 @@ describe('action.js', () => {
       );
     });
 
+    it('should trigger for carts in any tax mode, and when the tax mode changes', async () => {
+      mockApiRoot._extensionsMock._mockGet.mockResolvedValue({
+        body: { results: [] },
+      });
+      mockApiRoot._extensionsMock._mockPost.mockResolvedValue({});
+
+      await createCTPExtension(mockApiRoot, extensionKey, extensionBaseUrl);
+
+      const { body } = mockApiRoot.extensions().post.mock.calls[0][0];
+      const [trigger] = body.triggers;
+      expect(trigger.resourceTypeId).toBe('cart');
+      expect(trigger.condition).not.toContain('taxMode="ExternalAmount"');
+      expect(trigger.condition).toContain('taxMode has changed');
+    });
+
     it('should delete and recreate an existing extension when it exists', async () => {
       const existingExtension = {
         id: 'ext-123',

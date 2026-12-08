@@ -22,7 +22,7 @@ Two-module connector that integrates Stripe Tax with commercetools for real-time
 ## System Overview
 
 ```text
-CT Cart (taxMode=ExternalAmount + lineItems present + state-change condition)
+CT Cart (any taxMode + lineItems present + state-change condition; switched to ExternalAmount)
   └── API Extension trigger (synchronous, 2s timeout)
         └── tax-calculator (port 8080, route /taxCalculator)
               ├── Fresh calculation, or re-apply of the stored one (payment attached, tax cleared)
@@ -103,8 +103,7 @@ The two modules share one `context/`. Placement was decided by three questions:
 The extension is registered by `tax-calculator/src/connectors/action.js:31` → `createCTPExtension()`. Condition from current code:
 
 ```text
-taxMode="ExternalAmount"
-  AND lineItems is defined AND lineItems is not empty
+lineItems is defined AND lineItems is not empty
   AND (shippingInfo is defined OR lineItems(shippingDetails is defined))
   AND (
         paymentInfo is not defined

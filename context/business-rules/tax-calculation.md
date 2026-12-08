@@ -20,13 +20,12 @@ Related files: how requests are built (`calculation-requests.md`), how results b
 
 ---
 
-## Rule 2: Extension trigger filters on tax mode, line items, change set, and payment state
+## Rule 2: Extension trigger filters on line items, change set, and payment state
 
 **What:** The API Extension trigger condition (registered by `tax-calculator/src/connectors/action.js:31` → `createCTPExtension`) is:
 
 ```text
-taxMode="ExternalAmount"
-  AND lineItems is defined AND lineItems is not empty
+lineItems is defined AND lineItems is not empty
   AND (shippingInfo is defined OR lineItems(shippingDetails is defined))
   AND (
         paymentInfo is not defined
@@ -41,7 +40,9 @@ taxMode="ExternalAmount"
 
 The extension only fires when ALL clauses are true. The trigger is registered for `resourceTypeId: 'cart'` on `actions: ['Update', 'Create']` (`tax-calculator/src/connectors/action.js:29-30`).
 
-**Why:** `taxMode=ExternalAmount` ensures the connector only runs when CT delegates tax to it. Requiring line items + shipping info means the cart actually has something to tax. The payment-state clause is no longer a simple exclusion — see the re-apply exception below. The "has changed" group prevents redundant calls when nothing tax-relevant changed.
+**Tax mode:** The cart's tax mode is not part of the condition. When the extension fires for a cart that is not in `ExternalAmount` tax mode, the response starts with `changeTaxMode` → `ExternalAmount`, so the tax amounts that follow are accepted. `taxMode has changed` keeps the cart in `ExternalAmount`: if a client switches it to another mode, the extension fires and switches it back.
+
+**Why:** If this connector runs for a cart, that cart's tax is Stripe's to calculate, so the connector puts it in `ExternalAmount` itself instead of requiring the caller to (`tax-calculator/src/controllers/tax.calculator.controller.js` → `withExternalAmountTaxMode`). Requiring line items + shipping info means the cart actually has something to tax. The payment-state clause is no longer a simple exclusion — see the re-apply exception below. The "has changed" group prevents redundant calls when nothing tax-relevant changed.
 
 **The payment-state clause has two cases:**
 
@@ -52,7 +53,7 @@ The extension only fires when ALL clauses are true. The trigger is registered fo
 
    *Retrieve-failure handling:* only a calculation Stripe reports as **missing** (`resource_missing` / HTTP 404) recalculates; any other `retrieve` error (auth, rate limit, connection, outage) is **re-thrown** and surfaces through the error mapping (`error-responses.md` Rule 6).
 
-**Invariant:** If a cart with no payment attached is not triggering tax calculation, verify: `taxMode`, line items present, shipping/shippingDetails present, and that the relevant field actually changed. If a cart **with payment attached** unexpectedly triggers (or fails to trigger) recalculation, check whether it matches the re-apply exception — specifically whether `connectorStripeTax_calculationReferences` is already populated and whether `taxedPrice` was cleared by the preceding mutation.
+**Invariant:** If a cart with no payment attached is not triggering tax calculation, verify: line items present, shipping/shippingDetails present, and that the relevant field actually changed. If a cart **with payment attached** unexpectedly triggers (or fails to trigger) recalculation, check whether it matches the re-apply exception — specifically whether `connectorStripeTax_calculationReferences` is already populated and whether `taxedPrice` was cleared by the preceding mutation.
 
 **Implementation:** `tax-calculator/src/connectors/action.js:31` → `createCTPExtension()` (the JSON is built inline, not loaded from a separate `resources/api-extension.json`); `tax-calculator/src/controllers/tax.calculator.controller.js` → `isReapplyScenario()`; `tax-calculator/src/services/tax-orchestrator.service.js` → `reapplyExistingCalculation()`, which retrieves the stored calculation first and compares `calculation.customer_details.address` against `extractCustomerAddress(cart)` through `createAddressKey()` for the jurisdiction guard. Line references: `action.js:27-33`; `tax.calculator.controller.js:12-23`, `:66-68`; the guard is in `reapplyExistingCalculation()` (Multiple short-circuit, `retrieve`, `createAddressKey()` comparison).
 

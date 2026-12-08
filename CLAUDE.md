@@ -6,7 +6,7 @@ Client-owned Stripe Tax connector for commercetools. Deploys two independent CT 
 
 | Module | Type | Trigger | Role |
 | --- | --- | --- | --- |
-| [`tax-calculator/`](tax-calculator/CLAUDE.md) | service | CT API Extension on cart Create/Update (`taxMode=ExternalAmount`) | Calculates tax via Stripe Tax, returns CT cart update actions |
+| [`tax-calculator/`](tax-calculator/CLAUDE.md) | service | CT API Extension on cart Create/Update (switches the cart to `taxMode=ExternalAmount`) | Calculates tax via Stripe Tax, returns CT cart update actions |
 | [`order-syncer/`](order-syncer/CLAUDE.md) | event-handler | Google Pub/Sub push on CT `OrderCreated` | Commits Stripe tax transactions for completed orders |
 
 ## Before Every Task

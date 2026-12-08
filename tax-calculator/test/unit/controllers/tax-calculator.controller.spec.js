@@ -207,4 +207,61 @@ describe('tax-calculator.controller.spec', () => {
       expect(taxOrchestratorService.reapplyExistingCalculation).not.toHaveBeenCalled();
     });
   });
+
+  describe('ExternalAmount tax mode', () => {
+    const makeRequest = (cart) => ({
+      method: 'POST',
+      url: '/',
+      body: { resource: { obj: cart } }
+    });
+    const taxAction = { action: 'setCartTotalTax', externalTotalGross: { currencyCode: 'USD', centAmount: 1089 } };
+    const baseCart = {
+      id: 'cart-tm',
+      lineItems: [{ id: 'li-1' }],
+      totalPrice: { currencyCode: 'USD', centAmount: 1000 },
+      shippingMode: 'Single',
+      country: 'US',
+    };
+    const sentBody = (res) => res.status.mock.results[0].value.send.mock.calls[0][0];
+
+    it.each(['Platform', 'External', 'Disabled', undefined])(
+      'should switch a cart in %s tax mode to ExternalAmount before the tax actions',
+      async (taxMode) => {
+        taxOrchestratorService.orchestrateTaxCalculation.mockResolvedValue({ actions: [taxAction] });
+
+        const res = mockResponse();
+        await taxHandler(makeRequest({ ...baseCart, taxMode }), res);
+
+        expect(res.status).toHaveBeenCalledWith(HTTP_STATUS_SUCCESS_ACCEPTED);
+        expect(sentBody(res).actions).toEqual([
+          { action: 'changeTaxMode', taxMode: 'ExternalAmount' },
+          taxAction,
+        ]);
+      }
+    );
+
+    it('should not add changeTaxMode when the cart is already in ExternalAmount tax mode', async () => {
+      taxOrchestratorService.orchestrateTaxCalculation.mockResolvedValue({ actions: [taxAction] });
+
+      const res = mockResponse();
+      await taxHandler(makeRequest({ ...baseCart, taxMode: 'ExternalAmount' }), res);
+
+      expect(sentBody(res).actions).toEqual([taxAction]);
+    });
+
+    it('should switch the tax mode on the re-apply path too', async () => {
+      taxOrchestratorService.reapplyExistingCalculation.mockResolvedValue({ actions: [taxAction] });
+
+      const res = mockResponse();
+      await taxHandler(makeRequest({
+        ...baseCart,
+        taxMode: 'Platform',
+        paymentInfo: { payments: [{ typeId: 'payment', id: 'pay-1' }] },
+        custom: { fields: { connectorStripeTax_calculationReferences: ['taxcalc_1'] } }
+      }), res);
+
+      expect(taxOrchestratorService.reapplyExistingCalculation).toHaveBeenCalled();
+      expect(sentBody(res).actions[0]).toEqual({ action: 'changeTaxMode', taxMode: 'ExternalAmount' });
+    });
+  });
 });

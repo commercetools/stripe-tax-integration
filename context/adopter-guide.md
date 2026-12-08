@@ -14,7 +14,7 @@ Before deploying, confirm you have:
 - CT project on **commercetools Connect**, with API client credentials (client ID, client secret,
   project key, scope). The connector validates their shape at runtime: client ID exactly 24
   characters, client secret exactly 32 (`tax-calculator/src/validators/env-var.validators.js:15-33`).
-- Carts configured with `taxMode=ExternalAmount` — the extension does not fire for any other tax mode
+- Carts in any tax mode — the extension switches a cart to `taxMode=ExternalAmount` when it fires, so other tax modes are not kept on carts this connector taxes
 - CT product categories populated with `connectorStripeTax_TaxCode` custom fields (set up in
   Installation Step 4 — the field exists only once installation has created it)
 
@@ -65,7 +65,7 @@ Post-deploy creates these resources automatically:
   OSS reporting**.
 - **No manual tax-rate override** — every rate comes from a Stripe Tax calculation.
 - **No subscription-renewal tax** — tax is calculated per cart.
-- **No tax for carts outside `taxMode=ExternalAmount`** (§1).
+- **No carts left outside `taxMode=ExternalAmount`** — once the extension fires for a cart, the cart is switched to `ExternalAmount` and kept there (§1).
 - **One deployment per commercetools project** — the extension key is fixed
   (`tax-calculator/src/connectors/constants.js:2`), and a second deployment deletes and recreates it
   (`tax-calculator/src/connectors/action.js:42-56`).
@@ -141,7 +141,7 @@ The shape it checks is:
 | Type | `connector-stripe-tax-calculation-reference` (`order`) | calculation and transaction references |
 
 In CT Merchant Center → Settings → Developer → API:
-- Extensions: CT API Extension registered with trigger condition `taxMode=ExternalAmount` (the full
+- Extensions: CT API Extension registered on cart Create/Update, with no tax-mode filter (the full
   condition is in `business-rules/tax-calculation.md` Rule 2)
 - Custom Types: `connector-stripe-tax-calculation-reference`, `connector-stripe-tax-product`, `connector-stripe-tax-category`, `connector-stripe-tax-shipping` all exist
 
@@ -171,7 +171,6 @@ Common Stripe tax codes:
 Once deployed, the connector operates automatically — no storefront SDK integration is needed.
 
 **How it fires:** CT calls the extension synchronously whenever a cart is created or updated AND:
-- Cart has `taxMode=ExternalAmount`
 - Cart has at least one line item
 - Cart has shipping info (cart `shippingInfo`, or `shippingDetails` on its line items)
 - Cart does not yet have a payment attached — **or** a payment is attached, the platform has
@@ -227,7 +226,7 @@ Only the first stored reference is re-applied.
 
 ## 5. Verification Checklist
 
-- [ ] Create a CT cart with `taxMode=ExternalAmount`, add a line item, set a shipping address — `taxedPrice` should be populated on the cart
+- [ ] Create a CT cart (any tax mode), add a line item, set a shipping address — the cart should now be in `taxMode=ExternalAmount` with `taxedPrice` populated
 - [ ] Cart custom fields should include `connectorStripeTax_calculationReferences` with a valid Stripe calculation ID
 - [ ] Place an order — within seconds, the order should receive `connectorStripeTax_transactionReferences` via Pub/Sub
 - [ ] Stripe Tax Dashboard should show a committed transaction for the order — its `reference` is the
@@ -244,7 +243,7 @@ Only the first stored reference is re-applied.
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Cart updates but no tax calculated | `taxMode` not `ExternalAmount`, or CT API Extension not registered, or no shipping info on cart | Check cart `taxMode`; verify Extension in CT Merchant Center; ensure cart has line items and shipping |
+| Cart updates but no tax calculated | CT API Extension not registered, or no shipping info on cart | Verify Extension in CT Merchant Center; ensure cart has line items and shipping |
 | `TaxCodeNotFoundError` on every product | Categories missing `connectorStripeTax_TaxCode` | Set `connectorStripeTax_TaxCode` on each CT category directly; it is read only from the category's own field |
 | Address validation exhausting Stripe Tax quota | UI calling `/taxCalculator/validateAddress` on every keystroke | Debounce or limit validation calls; each call creates a real Stripe Tax calculation |
 | Tax computed from New York | `SHIP_FROM_REQUIRED=true` with no `SHIP_FROM_DEFAULT_BUSINESS_*` configured | Set `SHIP_FROM_DEFAULT_BUSINESS_*` |

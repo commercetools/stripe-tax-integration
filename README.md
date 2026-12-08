@@ -89,7 +89,7 @@ Users are expected to have a Stripe account with Stripe Tax enabled. The Stripe 
 The connector contains two separate modules:
 
 ### Tax Calculator
-Provides a REST API to calculate tax amounts through Stripe Tax by processing cart details. It is triggered automatically by commercetools API Extension when a cart (in frozen state with tax mode as ExternalAmount) is created or updated.
+Provides a REST API to calculate tax amounts through Stripe Tax by processing cart details. It is triggered automatically by commercetools API Extension when a cart is created or updated. A cart that is not yet in `ExternalAmount` tax mode is switched to it in the same response.
 
 **Key Capabilities:**
 - Real-time tax calculation during checkout
@@ -116,8 +116,7 @@ For detailed documentation, see [Order Syncer README](order-syncer/README.md)
 The Tax Calculator API Extension is triggered based on the following conditions (DSL):
 
 ```
-taxMode="ExternalAmount"
-AND lineItems is defined
+lineItems is defined
 AND lineItems is not empty
 AND (shippingInfo is defined OR lineItems(shippingDetails is defined))
 AND (
@@ -132,7 +131,7 @@ AND (taxMode has changed OR lineItems has changed OR shippingInfo has changed
 ```
 
 **Key Behaviors:**
-- Only triggers for carts with `taxMode="ExternalAmount"`
+- Triggers for carts in any tax mode; a cart not in `ExternalAmount` is switched to it with `changeTaxMode` before the tax actions
 - Requires at least one line item and shipping information
 - **Normal path**: skips when `paymentInfo` exists and cart is already fully taxed (transitioning to order)
 - **Re-apply path**: re-applies an existing Stripe calculation (without creating a new one) when `paymentInfo` is present but `taxedPrice` was cleared by a CT platform update (e.g. `setShippingAddress`) and `connectorStripeTax_calculationReferences` are already stored on the cart

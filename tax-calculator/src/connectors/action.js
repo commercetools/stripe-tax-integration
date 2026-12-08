@@ -28,7 +28,11 @@ export async function createCTPExtension(
         {
           resourceTypeId: 'cart',
           actions: ['Update', 'Create'],
-          condition: 'taxMode="ExternalAmount" AND lineItems is defined AND lineItems is not empty AND (shippingInfo is defined OR lineItems(shippingDetails is defined)) AND (paymentInfo is not defined OR (taxedPrice is not defined AND custom(fields(connectorStripeTax_calculationReferences is defined))) OR (shippingMode="Single" AND shippingInfo is defined AND shippingInfo(taxedPrice is not defined) AND custom(fields(connectorStripeTax_calculationReferences is defined)))) AND (taxMode has changed OR lineItems has changed OR shippingInfo has changed OR shippingAddress has changed OR shipping has changed OR itemShippingAddresses has changed)',
+          // No taxMode filter: a cart reaching this connector is meant to have its tax calculated
+          // by Stripe, so the handler switches it to ExternalAmount itself (see
+          // tax.calculator.controller.js). "taxMode has changed" below keeps a client from moving
+          // the cart back to another tax mode without the connector restoring ExternalAmount.
+          condition: 'lineItems is defined AND lineItems is not empty AND (shippingInfo is defined OR lineItems(shippingDetails is defined)) AND (paymentInfo is not defined OR (taxedPrice is not defined AND custom(fields(connectorStripeTax_calculationReferences is defined))) OR (shippingMode="Single" AND shippingInfo is defined AND shippingInfo(taxedPrice is not defined) AND custom(fields(connectorStripeTax_calculationReferences is defined)))) AND (taxMode has changed OR lineItems has changed OR shippingInfo has changed OR shippingAddress has changed OR shipping has changed OR itemShippingAddresses has changed)',
         },
       ],
       timeoutInMs: 2000,

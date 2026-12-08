@@ -114,7 +114,10 @@ describe('tax-calculator.controller', () => {
         mockRequest.body.resource.obj
       );
       expect(mockResponse.status).toHaveBeenCalledWith(HTTP_STATUS_SUCCESS_ACCEPTED);
-      expect(mockResponse.send).toHaveBeenCalledWith(mockResult);
+      // The mock cart has no taxMode, so the handler switches it to ExternalAmount first.
+      expect(mockResponse.send).toHaveBeenCalledWith({
+        actions: [{ action: 'changeTaxMode', taxMode: 'ExternalAmount' }, ...mockResult.actions]
+      });
       expect(logger.info).toHaveBeenCalledWith(
         'Tax calculation request received',
         expect.objectContaining({

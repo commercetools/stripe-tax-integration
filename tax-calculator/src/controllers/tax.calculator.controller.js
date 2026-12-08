@@ -9,6 +9,30 @@ import CustomError from '../errors/custom.error.js';
 import taxOrchestratorService from '../services/tax-orchestrator.service.js';
 import TaxErrorHandlerService from '../services/tax-error-handler.service.js';
 
+const EXTERNAL_AMOUNT_TAX_MODE = 'ExternalAmount';
+
+/**
+ * The cart must be in ExternalAmount tax mode for the tax amounts this connector returns to be
+ * accepted, so a cart in any other mode is switched first. The extension no longer filters on
+ * taxMode: if this connector runs for a cart, that cart's tax is Stripe's to calculate.
+ */
+function withExternalAmountTaxMode(cart, result) {
+    if (cart.taxMode === EXTERNAL_AMOUNT_TAX_MODE) return result;
+
+    logger.info('Switching cart to ExternalAmount tax mode', {
+        cartId: cart.id,
+        currentTaxMode: cart.taxMode
+    });
+
+    return {
+        ...result,
+        actions: [
+            { action: 'changeTaxMode', taxMode: EXTERNAL_AMOUNT_TAX_MODE },
+            ...(result?.actions ?? [])
+        ]
+    };
+}
+
 function isReapplyScenario(cart) {
     const taxedPriceCleared = !cart.taxedPrice;
     const shippingTaxCleared = cart.shippingMode === 'Single'
@@ -67,7 +91,9 @@ export const taxHandler = async (request, response) => {
             ? await taxOrchestratorService.reapplyExistingCalculation(cartRequestBody)
             : await taxOrchestratorService.orchestrateTaxCalculation(cartRequestBody);
 
-        return response.status(HTTP_STATUS_SUCCESS_ACCEPTED).send(result);
+        return response
+            .status(HTTP_STATUS_SUCCESS_ACCEPTED)
+            .send(withExternalAmountTaxMode(cartRequestBody, result));
     } catch (err) {
         return TaxErrorHandlerService.handleTaxCalculationError(err, request, response, cartRequestBody);
     }

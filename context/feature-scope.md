@@ -10,9 +10,9 @@ What this connector supports, what it does not support, and what is partially su
 | [Tax code resolution](#tax-code-resolution) | category custom field |
 | [Ship-from address](#ship-from-address) | channel → inventory → default address |
 | [Order sync](#order-sync-stripe-tax-reporting) | one Stripe transaction per calculation reference |
-| [Extension trigger](#ct-api-extension-trigger) | cart create/update under `ExternalAmount` |
+| [Extension trigger](#ct-api-extension-trigger) | cart create/update in any tax mode; switches the cart to `ExternalAmount` |
 | [Address validation](#address-validation) | standalone endpoint |
-| [Out of scope](#out-of-scope-for-this-connector) | payments, refunds, webhooks, VAT-ID, renewals, non-`ExternalAmount` |
+| [Out of scope](#out-of-scope-for-this-connector) | payments, refunds, webhooks, VAT-ID, renewals |
 
 ---
 
@@ -81,7 +81,7 @@ The full table of statuses and what is redelivered is `business-rules/order-sync
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Triggers on cart create/update | ✅ Supported | When all trigger conditions are met (`tax-calculator/src/connectors/action.js:31`) |
-| Requires `taxMode=ExternalAmount` | ✅ Required | Extension does not fire for other tax modes |
+| Sets `taxMode=ExternalAmount` | ✅ Automatic | A cart in another tax mode is switched with `changeTaxMode` before the tax actions |
 | Requires line items with shipping | ✅ Required | Empty carts, and carts with neither `shippingInfo` nor line-item `shippingDetails`, are skipped |
 | Carts with `paymentInfo` attached | ✅ Skipped, with one exception | Skipped as a rule; but when commercetools has cleared `taxedPrice` (or Single-mode `shippingInfo.taxedPrice`) and a calculation reference exists, the extension fires and the stored calculation is re-applied or recalculated (`business-rules/tax-calculation.md` Rule 2, *Extension trigger filters on tax mode, line items, change set, and payment state*) |
 | Triggers when `cartState=Frozen` | ❌ Not part of trigger | Frozen state is not a trigger condition |
@@ -115,7 +115,6 @@ The full table of statuses and what is redelivered is `business-rules/order-sync
 | EU VAT OSS reporting | Not implemented |
 | Manual tax rate mapping | Not implemented |
 | Tax for `cartState=Frozen` carts | Not a trigger condition |
-| Real-time tax for non-`ExternalAmount` tax modes | Extension only fires for `taxMode=ExternalAmount` |
 | Tax refunds / transaction reversals | Not implemented in order-syncer |
 | Stripe webhooks | None registered; order sync is driven by CT Pub/Sub only |
 | Subscription renewal tax calculation | Tax calculated per cart only; renewal invoices not re-taxed |

@@ -85,8 +85,7 @@ Main endpoint for tax calculation. Triggered automatically by commercetools API 
 
 **Trigger Conditions (DSL):**
 ```
-taxMode="ExternalAmount"
-AND lineItems is defined AND lineItems is not empty
+lineItems is defined AND lineItems is not empty
 AND (shippingInfo is defined OR lineItems(shippingDetails is defined))
 AND (
   paymentInfo is not defined
@@ -96,6 +95,8 @@ AND (
 )
 AND (taxMode OR lineItems OR shippingInfo OR shippingAddress OR shipping OR itemShippingAddresses has changed)
 ```
+
+The cart's tax mode is not part of the condition. When the extension fires for a cart that is not in `ExternalAmount` tax mode, the response starts with `changeTaxMode` → `ExternalAmount`, so the tax amounts that follow are accepted. `taxMode has changed` keeps the cart in `ExternalAmount`: if a client switches it to another mode, the extension fires and switches it back.
 
 **Key Behaviors:**
 - **Normal path**: skips when `paymentInfo` exists and cart is already fully taxed

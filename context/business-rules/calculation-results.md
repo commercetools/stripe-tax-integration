@@ -4,7 +4,7 @@ How provider calculations become the cart update actions that `tax-calculator` r
 amounts and rates are written, and what is written for shipping. The action order, the zero-tax
 back-fill, partial failure and the stored references are in `tax-calculation.md` Rules 3–5
 (*Update action ordering is mandatory*; *Parallel calculations with graceful partial failure*;
-*Calculation references must be written via setCustomType in the same response*).
+*Calculation references must be written in the same response*).
 
 ## Rule 1: A line item's net total is the provider's line `amount`, and its gross comes from the provider's calculation
 

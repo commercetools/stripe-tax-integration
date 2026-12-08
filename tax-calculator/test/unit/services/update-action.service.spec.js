@@ -278,6 +278,63 @@ describe('UpdateActionService', () => {
     });
   });
 
+  describe('createCartCustomFieldsActions', () => {
+    const calculation = {
+      calculation_references: ['calc_123'],
+      amount_total: 1000,
+      tax_amount_exclusive: 100,
+      tax_amount_inclusive: 0,
+      currencies: ['USD'],
+      expires_at: ['2024-01-01T00:00:00.000Z']
+    };
+    const requests = [{ customer_details: { address: { country: 'US' } } }];
+
+    it('should set the Stripe custom type when the cart has no custom type', () => {
+      const result = updateActionService.createCartCustomFieldsActions(calculation, requests, { id: 'cart-1' });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].action).toBe('setCustomType');
+      expect(result[0].type.key).toBe(CART_TAX_CUSTOM_TYPE.key);
+    });
+
+    it('should set the Stripe custom type when no cart is given', () => {
+      const result = updateActionService.createCartCustomFieldsActions(calculation, requests);
+
+      expect(result.map(a => a.action)).toEqual(['setCustomType']);
+    });
+
+    it('should write each Stripe field with setCustomField when the cart already has a custom type', () => {
+      // e.g. the UCP checkout connector's ucp-checkout-session-type: its own fields must survive
+      const cart = {
+        id: 'cart-1',
+        custom: {
+          type: { typeId: 'type', id: 'ucp-type-id' },
+          fields: { customerFirstName: 'Ada', selectedFulfillmentOptionId: 'standard' }
+        }
+      };
+
+      const result = updateActionService.createCartCustomFieldsActions(calculation, requests, cart);
+      const expectedFields = updateActionService.createCartCustomTypeUpdateAction(calculation, requests).fields;
+
+      expect(result.every(a => a.action === 'setCustomField')).toBe(true);
+      expect(result.map(a => a.name).sort()).toEqual(Object.keys(expectedFields).sort());
+      expect(result.map(a => a.name)).not.toContain('customerFirstName');
+      const byName = Object.fromEntries(result.map(a => [a.name, a.value]));
+      expect(byName[CART_TAX_FIELD_NAMES.CALCULATION_REFERENCES]).toEqual(['calc_123']);
+      expect(byName[CART_TAX_FIELD_NAMES.AMOUNT_TOTAL]).toBe(1000);
+      expect(byName[CART_TAX_FIELD_NAMES.DESTINATION_COUNTRY]).toBe('US');
+    });
+
+    it('should not emit setCustomType from the full flow when the cart already has a custom type', () => {
+      const cart = { id: 'cart-1', custom: { type: { typeId: 'type', id: 'ucp-type-id' }, fields: {} } };
+
+      const actions = updateActionService.createCartUpdateActionsFromMultipleCalculations([], [], [], cart);
+
+      expect(actions.map(a => a.action)).not.toContain('setCustomType');
+      expect(actions.map(a => a.action)).toContain('setCustomField');
+    });
+  });
+
   describe('createLineItemTaxUpdateActions', () => {
     it('should create line item actions from calculations and combine duplicates with same shippingKey', () => {
       const calculations = [

@@ -28,8 +28,8 @@ class UpdateActionService {
       const combinedCalculation = this.combineCalculations(calculations);
       
       // STEP 2: Create cart custom type update action
-      const cartCustomTypeAction = this.createCartCustomTypeUpdateAction(combinedCalculation, requests);
-      updateActions.push(cartCustomTypeAction);
+      const cartCustomFieldActions = this.createCartCustomFieldsActions(combinedCalculation, requests, cart);
+      updateActions.push(...cartCustomFieldActions);
       
       // STEP 3b: Create line item total price update actions (to update cart.totalPrice without taxes)
       // This sets totalPrice to the base amount (without tax), so CommerceTools can correctly calculate totalTax
@@ -188,6 +188,32 @@ class UpdateActionService {
         tax_breakdown: accumulator.allShippingTaxBreakdowns
       }
     };
+  }
+
+  /**
+   * Write the Stripe calculation fields onto the cart without disturbing other custom fields.
+   *
+   * setCustomType replaces every custom field on the cart, so it is only used when the cart has
+   * no custom type yet. A cart that already has one (for example the UCP checkout connector's
+   * ucp-checkout-session-type) gets one setCustomField per Stripe field instead, so its own field
+   * values survive. Post-deploy adds the Stripe field definitions to every existing cart/order
+   * type (createCustomTypes → addOrUpdateCustomType), which is what lets setCustomField succeed.
+   * @param {Object} calculation - Combined Stripe tax calculation
+   * @param {Array} [requests] - The Stripe requests this calculation came from
+   * @param {Object|null} [cart] - Commercetools cart
+   * @returns {Array} Commercetools update actions
+   */
+  createCartCustomFieldsActions(calculation, requests = [], cart = null) {
+    const setCustomTypeAction = this.createCartCustomTypeUpdateAction(calculation, requests);
+    if (!cart?.custom?.type) {
+      return [setCustomTypeAction];
+    }
+
+    return Object.entries(setCustomTypeAction.fields).map(([name, value]) => ({
+      action: 'setCustomField',
+      name,
+      value
+    }));
   }
 
   /**

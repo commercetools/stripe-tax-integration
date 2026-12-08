@@ -178,7 +178,7 @@ Type keys are overridable via env vars: `CUSTOM_TYPE_PRODUCT_KEY`, `CUSTOM_TYPE_
 
 `tax-calculator/src/services/update-action.service.js` → `createCartUpdateActionsFromMultipleCalculations()` emits actions in this order on a fresh calculation:
 
-1. `setCustomType` — applies `connector-stripe-tax-calculation-reference` and writes all eight `connectorStripeTax_*` fields.
+1. `setCustomType` — applies `connector-stripe-tax-calculation-reference` and writes all eight `connectorStripeTax_*` fields. When the cart already has a custom type, eight `setCustomField` actions instead, so that type and its other fields stay.
 2. `setLineItemTotalPrice` — one per (line item × shippingKey); sets an external line total, which moves the line to `priceMode` `ExternalTotal`. The total is Stripe's line `amount`.
 3. `setLineItemTaxAmount` — one per (line item × shippingKey); emitted with `tax = 0` if no breakdown matches.
 4. `setShippingMethodTaxAmount` — once per shipping key in Multiple mode; a single action without `shippingKey` in Single mode, possibly zero, possibly absent (`business-rules/calculation-results.md` Rule 4, *Single-mode shipping tax is one unkeyed action — possibly zero, possibly absent*).

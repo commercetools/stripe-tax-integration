@@ -63,7 +63,7 @@ The extension only fires when ALL clauses are true. The trigger is registered fo
 
 **What:** The CT update actions returned by the extension must follow this exact order:
 
-1. `setCustomType` — stores all `connectorStripeTax_*` metadata fields (calculation references set, amounts, currencies, expiry markers, timestamp) and the destination country the calculations were made for (`connectorStripeTax_destinationCountry`, `tax-calculator/src/services/update-action.service.js:214`).
+1. `setCustomType`, or one `setCustomField` per field when the cart already has a custom type — stores all `connectorStripeTax_*` metadata fields (calculation references set, amounts, currencies, expiry markers, timestamp) and the destination country the calculations were made for (`connectorStripeTax_destinationCountry`, `tax-calculator/src/services/update-action.service.js:214`).
 2. `setLineItemTotalPrice` — one per (line item × shippingKey).
 3. `setLineItemTaxAmount` — one per (line item × shippingKey); must follow its `setLineItemTotalPrice`.
 4. `setShippingMethodTaxAmount` — one per shipping method (with `shippingKey` in Multiple mode; without in Single mode).
@@ -93,13 +93,13 @@ The **country label** on both kinds of zero-tax action is read from the calculat
 
 ---
 
-## Rule 5: Calculation references must be written via setCustomType in the same response
+## Rule 5: Calculation references must be written in the same response
 
-**What:** The Stripe Calculation IDs (one or more, since each ship-from group × shipping method produces a separate Stripe call) are written to the custom field `connectorStripeTax_calculationReferences` (a `Set of String`) via the first `setCustomType` action in the response. The same action also writes amount totals, currencies, expiry markers, and a timestamp. This must be present before the cart becomes an order, so the references carry over to the order's custom fields.
+**What:** The Stripe Calculation IDs (one or more, since each ship-from group × shipping method produces a separate Stripe call) are written to the custom field `connectorStripeTax_calculationReferences` (a `Set of String`) by the first action(s) in the response: `setCustomType` when the cart has no custom type, otherwise one `setCustomField` per field on the cart's existing type (`createCartCustomFieldsActions()`). The same action also writes amount totals, currencies, expiry markers, and a timestamp. This must be present before the cart becomes an order, so the references carry over to the order's custom fields.
 
 **Why:** The order-syncer reads `connectorStripeTax_calculationReferences` from the order's custom fields to create Stripe Tax transactions.
 
-**Invariant:** On a fresh calculation, the `setCustomType` action is the first action in the response, included even if subsequent actions are skipped.
+**Invariant:** On a fresh calculation, the custom-field action(s) come first in the response, included even if subsequent actions are skipped.
 
 **Implementation:** `update-action.service.js` → `createCartCustomTypeUpdateAction(combinedCalculation)` — pushed first into `updateActions[]` by `createCartUpdateActionsFromMultipleCalculations()`. Line references: `tax-calculator/src/services/update-action.service.js:31-32` (pushed first), `:199-217` (the action).
 

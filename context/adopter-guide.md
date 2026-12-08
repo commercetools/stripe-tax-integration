@@ -196,10 +196,7 @@ Once deployed, the connector operates automatically — no storefront SDK integr
 >
 > If you set `TAX_BEHAVIOR_COUNTRY_MAPPING`, note it is keyed on the **delivery** country.
 
-> **The connector replaces the cart's custom type.** Each fresh calculation sends `setCustomType`
-> with the connector's type (`tax-calculator/src/services/update-action.service.js:199-216`). Any
-> other custom type on the cart, and its field values, is replaced. If your carts carry their own
-> custom type, plan for this before going live.
+> **Carts that already have a custom type keep it.** A cart with no custom type gets `setCustomType` with the connector's cart type. A cart that already has a custom type (for example UCP's `ucp-checkout-session-type`) keeps it: the eight `connectorStripeTax_*` fields are written with one `setCustomField` each, so the cart's other field values survive. That works because post-deploy adds the Stripe field definitions to every type that applies to carts and orders (`tax-calculator/src/connectors/action.js` → `addOrUpdateCustomType`). A cart type created **after** the connector is installed lacks those fields, and the cart update fails until you redeploy. To use one type for both, set `CUSTOM_TYPE_CART_KEY` and `CUSTOM_TYPE_ORDER_KEY` to your existing type's key (for UCP: `ucp-checkout-session-type`).
 
 **After a payment is attached**
 
@@ -249,4 +246,4 @@ Only the first stored reference is re-applied.
 | Tax computed from New York | `SHIP_FROM_REQUIRED=true` with no `SHIP_FROM_DEFAULT_BUSINESS_*` configured | Set `SHIP_FROM_DEFAULT_BUSINESS_*` |
 | A country mapping is ignored | A lower-case key in `TAX_BEHAVIOR_COUNTRY_MAPPING` | Use upper-case country codes |
 | `SHIP_FROM_REQUIRED` seems ignored | The value is not exactly `true` | Use lower-case `true` |
-| A custom type you set on carts disappears | The connector's `setCustomType` replaces it (§4) | Move your fields onto the connector's cart type, or keep them elsewhere |
+| Cart update fails with an unknown `connectorStripeTax_*` field | The cart's custom type was created after the connector was installed, so it lacks the Stripe fields (§4) | Redeploy the connector so post-deploy adds the fields to that type |

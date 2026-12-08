@@ -7,7 +7,7 @@ only) — `tax-calculator/src/services/tax-orchestrator.service.js:104-109`, `:1
 are reused by `process-stored-calculation-reapply.md`.
 **Modules involved:** tax-calculator — `update-action.service.js`, `connectors/customTypes.js`. Rules:
 `business-rules/tax-calculation.md` Rules 3 and 5 (*Update action ordering is mandatory*; *Calculation
-references must be written via setCustomType in the same response*); `business-rules/calculation-results.md`
+references must be written in the same response*); `business-rules/calculation-results.md`
 Rules 1–6 (all).
 **Outcome:** an ordered array — `setCustomType`, then `setLineItemTotalPrice` and `setLineItemTaxAmount` per
 line item (and shipping key), then `setShippingMethodTaxAmount`, then `setCartTotalTax` when the total is
@@ -47,8 +47,8 @@ positive.
   actions take the key from each line item's metadata (`:296-302`).
   (`business-rules/calculation-results.md` Rule 5, *Multiple-mode shipping tax is one action per cart shipping
   key, matched to calculations by position*.)
-- **Each fresh calculation replaces the cart's custom type and all its custom fields** — `setCustomType` with
-  the connector's type (`tax-calculator/src/services/update-action.service.js:199-216`).
+- **The cart's existing custom type is kept** — `createCartCustomFieldsActions()` in
+  `tax-calculator/src/services/update-action.service.js`. A cart with no custom type gets `setCustomType` with the connector's cart type. A cart that already has a custom type (for example UCP's `ucp-checkout-session-type`) keeps it: the eight `connectorStripeTax_*` fields are written with one `setCustomField` each, so the cart's other field values survive. That works because post-deploy adds the Stripe field definitions to every type that applies to carts and orders (`tax-calculator/src/connectors/action.js` → `addOrUpdateCustomType`). A cart type created **after** the connector is installed lacks those fields, and the cart update fails until you redeploy.
 - **Zero-tax labels.** Multiple-mode zero-tax shipping and every zero-tax line item are labelled through
   `destinationCountryOf()` (`:256-260`, `:956`).
 - **Shipping is summed across ship-from groups** — see `process-tax-orchestration.md` → Notes.

@@ -2,7 +2,7 @@
 
 The contract between the two modules. **No code is shared and nothing is imported.** The modules
 are coupled only through platform custom fields with the same names, on a custom type with the
-same default key. What `tax-calculator` writes is `tax-calculation.md` Rule 5, *Calculation references must be written via setCustomType in the same response*; what `order-syncer`
+same default key. What `tax-calculator` writes is `tax-calculation.md` Rule 5, *Calculation references must be written in the same response*; what `order-syncer`
 does with it is `order-sync.md`.
 
 ## Rule 1: `order-syncer` reads the references that `tax-calculator` writes, under a field name each module declares on its own
@@ -48,8 +48,9 @@ does with it is `order-sync.md`.
 from the **order**. Neither module copies them. Their presence on the order depends on the
 platform carrying the cart's custom type and fields into the order it creates.
 **Invariant:** no code in either module writes `connectorStripeTax_calculationReferences` to an
-order. The only write is the cart `setCustomType` returned by the extension
-(`tax-calculator/src/services/update-action.service.js:201`).
+order. The only write is on the cart, by the extension: `setCustomType`, or `setCustomField` when the
+cart already has a custom type (`tax-calculator/src/services/update-action.service.js` →
+`createCartCustomFieldsActions`).
 **Implementation:** none — an absence
 
 ---

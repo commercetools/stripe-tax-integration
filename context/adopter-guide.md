@@ -88,11 +88,10 @@ custom types → API extension; then, for `order-syncer`, subscription → order
 | Variable | Required | Description |
 | --- | --- | --- |
 | `STRIPE_API_TOKEN` | **Yes** | Stripe secret API key — note: different variable name from payment connectors (`STRIPE_SECRET_KEY`) |
-| `CTP_PROJECT_KEY` | **Yes** | CT project key |
+| `CTP_PROJECT_KEY` | Injected | Set by Connect from the auto-created API client (`connect.yaml` → `inheritAs.apiClient`) |
 | `CTP_REGION` | **Yes** | CT region code, one of `us-central1.gcp`, `us-east-2.aws`, `europe-west1.gcp`, `eu-central-1.aws`, `australia-southeast1.gcp` — note: different from `CTP_AUTH_URL` used by payment connectors |
-| `CTP_CLIENT_ID` | **Yes** | CT API client ID (24 characters) |
-| `CTP_CLIENT_SECRET` | **Yes** | CT API client secret (32 characters) |
-| `CTP_SCOPE` | **Yes** (manifest) | CT scope. Declared required in `connect.yaml:84-86`; treated as optional at runtime, falling back to `default` (`tax-calculator/src/middlewares/auth.middleware.js:15`) |
+| `CTP_CLIENT_ID` / `CTP_CLIENT_SECRET` | Injected | Set by Connect from the auto-created API client. Creating the deployment needs `manage_api_clients:{projectKey}` |
+| `CTP_SCOPE` | Injected | Space-separated scopes of the auto-created API client (listed in `connect.yaml` → `inheritAs.apiClient.scopes`) |
 | `TAX_CODE_CATEGORY_MAPPING_JSON` | **Yes** (manifest) | Declared required (`connect.yaml:32-34`) and checked at install only. Tax codes are resolved from the category custom field, not from this variable. Its shape is under "The category mapping JSON" below |
 | `TAX_BEHAVIOR_DEFAULT` | No | `inclusive` or `exclusive` (default: `exclusive`) |
 | `TAX_BEHAVIOR_COUNTRY_MAPPING` | No | JSON map of country code → behavior (e.g. `{"DE":"inclusive","FR":"inclusive"}`). Keys must be **upper-case** — the lookup upper-cases the destination country and never the keys (`tax-calculator/src/services/tax-behavior.service.js:88`). Default in the manifest maps 9 countries (`connect.yaml:29-31`) |

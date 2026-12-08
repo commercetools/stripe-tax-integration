@@ -66,24 +66,27 @@ deployAs:
           required: true
 
 inheritAs:
+  # Connect creates the commercetools API client for this deployment with these scopes and injects
+  # CTP_PROJECT_KEY, CTP_CLIENT_ID, CTP_CLIENT_SECRET, CTP_SCOPE, CTP_API_URL and CTP_AUTH_URL.
+  # The client that creates the deployment needs manage_api_clients:{projectKey}.
+  apiClient:
+    scopes:
+      - manage_extensions        # tax-calculator registers its cart API extension
+      - manage_subscriptions     # order-syncer registers its OrderCreated subscription
+      - manage_types             # post-deploy creates or extends the custom types
+      - manage_orders            # read carts and orders; order-syncer writes the transaction reference
+      - view_payments            # order-syncer reads orders with payments expanded
+      - view_categories          # tax codes are read from the product's categories
+      - view_published_products  # product projections, to find each line item's categories
+      - view_products            # inventory entries, for the ship-from address
+      - view_channels            # supply channel address, for the ship-from address
+      - view_shipping_methods    # shipping tax code from the shipping method
   configuration:
     standardConfiguration:
-      - key: CTP_PROJECT_KEY
-        description: Project key from commercetools composable commerce project
-        required: true
       - key: CTP_REGION
         description: Region of commercetools composable commerce project
         required: true
     securedConfiguration:
-      - key: CTP_CLIENT_ID
-        description: Client id from commercetools composable commerce project
-        required: true
-      - key: CTP_CLIENT_SECRET
-        description: Client secret from commercetools composable commerce project
-        required: true
-      - key: CTP_SCOPE
-        description: Scope from commercetools composable commerce project
-        required: true
       - key: STRIPE_API_TOKEN
         description: API Token for communication between the connector and Stripe tax provider
         required: true

@@ -74,7 +74,7 @@ The connector enables real-time tax calculation during checkout and synchronizes
 
 ## Prerequisite
 #### 1. commercetools composable commerce API client
-Users are expected to create API client responsible for API extension creation as well as fetching cart and order details from composable commerce project, API client should have enough scope to be able to do so. These API client details are taken as input as an environment variable/ configuration for connect. Details of composable commerce project can be provided as environment variables (configuration for connect) `CTP_PROJECT_KEY` , `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET`, `CTP_SCOPE`, `CTP_REGION`. For details, please read [Deployment Configuration](./README.md#deployment-configuration).
+Connect creates the connector's API client at deployment (`inheritAs.apiClient` in `connect.yaml`) with these scopes: `manage_extensions`, `manage_subscriptions`, `manage_types`, `manage_orders`, `view_payments`, `view_categories`, `view_published_products`, `view_products`, `view_channels`, `view_shipping_methods`. It injects `CTP_PROJECT_KEY`, `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET` and `CTP_SCOPE`, so you don't enter them. The client or Merchant Center user that creates the deployment needs `manage_api_clients:{projectKey}`. You still set `CTP_REGION`.
 
 #### 2. Stripe Tax Account
 Users are expected to have a Stripe account with Stripe Tax enabled. The Stripe API token is required for tax calculations and order synchronization. API token can be provided as environment variable (configuration for connect) `STRIPE_API_TOKEN`. For details, please read [Deployment Configuration](./README.md#deployment-configuration).
@@ -261,15 +261,11 @@ inheritAs:
 
 #### Shared Configuration (Both Modules)
 
-These variables are defined in the `inheritAs` section and shared by both modules:
+These variables are defined in the `inheritAs` section and shared by both modules. `CTP_PROJECT_KEY`, `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET` and `CTP_SCOPE` are injected by Connect from the API client it creates (`inheritAs.apiClient`):
 
 | Variable | Required | Secured | Description |
 |----------|----------|---------|-------------|
-| `CTP_PROJECT_KEY` | Yes | No | Project key from commercetools composable commerce project |
 | `CTP_REGION` | Yes | No | Region of commercetools composable commerce project (e.g., `us-central1.gcp`, `europe-west1.gcp`) |
-| `CTP_CLIENT_ID` | Yes | Yes | Client ID from commercetools composable commerce project |
-| `CTP_CLIENT_SECRET` | Yes | Yes | Client secret from commercetools composable commerce project |
-| `CTP_SCOPE` | Yes | Yes | Scope from commercetools composable commerce project |
 | `STRIPE_API_TOKEN` | Yes | Yes | API Token for communication between the connector and Stripe Tax provider |
 
 #### Tax Calculator Module Configuration
